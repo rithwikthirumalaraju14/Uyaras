@@ -15,11 +15,14 @@ def admin_collection(db, user, resource, page, page_size, q, status, customer_id
                "webhooks": Webhook, "shipments": Shipment, "reservations": Reservation}
     require(resource in mapping, "Resource not found.", 404)
     role = user.role
-    private = {"orders", "customers", "returns", "shipments", "reservations"}
-    finance = {"payments", "refunds", "cod", "webhooks", "audit"}
+    analyst_readable = {"orders", "returns", "shipments", "payments", "refunds", "cod", "audit"}
+    restricted_private = {"customers", "reservations"}
+    finance_only = {"webhooks"}
     if resource == "staff": require(role == "Owner", "Owner permission required.", 403)
     if resource == "outbox": require(role in {"Owner", "Administrator"}, "Notification access restricted.", 403)
-    if resource in private | finance:
+    if resource in analyst_readable:
+        require(role in {"Owner", "Administrator", "Operations Manager", "Support Agent", "Read-only Analyst"}, "Resource restricted.", 403)
+    if resource in restricted_private | finance_only:
         require(role in {"Owner", "Administrator", "Operations Manager", "Support Agent"}, "Resource restricted.", 403)
     model = mapping[resource]
     query = select(model)
@@ -38,7 +41,15 @@ def admin_collection(db, user, resource, page, page_size, q, status, customer_id
     query = query.order_by(*ordering, *model.__table__.primary_key.columns)
     def render(row):
         if resource == "products": return product_view(db, row)
-        if resource == "orders": return order_view(db, row)
+        if resource == "orders":
+            data = order_view(db, row)
+            if role == "Read-only Analyst" and isinstance(data.get("address"), dict):
+                addr = dict(data["address"])
+                phone = str(addr.get("phone", ""))
+                addr["phone"] = ("*" * max(0, len(phone) - 4)) + phone[-4:] if phone else ""
+                addr["line"] = "[redacted]" if addr.get("line") else ""
+                data["address"] = addr
+            return data
         if resource == "collections":
             return {**row_dict(row), "product_ids": list(db.scalars(select(ProductCollection.product_id).where(ProductCollection.collection_id == row.id)))}
         return row_dict(row, ("password", "message", "user_id") if resource == "outbox" else ("password",))

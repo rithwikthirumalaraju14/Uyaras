@@ -21,7 +21,11 @@ type Shopping = {
   setBagOpen: (v: boolean) => void;
   overlayCount: number;
   registerOverlay: (delta: number) => void;
-  mutate: (sku: string, quantity: number, add?: boolean) => Promise<boolean>;
+  mutate: (
+    sku: string,
+    quantity: number,
+    add?: boolean,
+  ) => Promise<{ ok: boolean; error?: string }>;
   refreshCart: () => Promise<void>;
   pin: string;
   savePin: (pin: string) => void;
@@ -74,8 +78,12 @@ export function ShoppingProvider({ children }: { children: ReactNode }) {
     window.addEventListener("uyaras-cart-changed", refresh);
     return () => window.removeEventListener("uyaras-cart-changed", refresh);
   }, [refreshCart]);
-  async function mutate(sku: string, quantity: number, add = false) {
-    if (locked.current) return false;
+  async function mutate(
+    sku: string,
+    quantity: number,
+    add = false,
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (locked.current) return { ok: false };
     locked.current = true;
     setBusy(true);
     const key = identityRef.current;
@@ -87,14 +95,15 @@ export function ShoppingProvider({ children }: { children: ReactNode }) {
         add ? "POST" : "PATCH",
       );
       if (key !== identityRef.current || request !== sequence.current)
-        return false;
+        return { ok: false };
       setState({ identity: key, cart });
       setVersion((n) => n + 1);
       setError("");
-      return true;
+      return { ok: true };
     } catch (e) {
-      if (key === identityRef.current) setError((e as Error).message);
-      return false;
+      const message = (e as Error).message;
+      if (key === identityRef.current) setError(message);
+      return { ok: false, error: message };
     } finally {
       locked.current = false;
       setBusy(false);

@@ -92,7 +92,8 @@ export function ProductDetail({ product: p }: { product: Product }) {
     if (addLock.current || busy || !v || v.available < 1) return;
     addLock.current = true;
     try {
-      if (await mutate(v.sku, 1, true)) {
+      const result = await mutate(v.sku, 1, true);
+      if (result.ok) {
         setMessage("Added to your bag.");
         setBagOpen(true);
       }

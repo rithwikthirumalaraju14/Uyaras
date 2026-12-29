@@ -17,6 +17,22 @@ export default async function Home() {
     name: string;
     slug: string;
   }>("/categories");
+  const categoryThumbs = await Promise.all(
+    categories.map(async (c) => {
+      const res = await serverApi<{ items: Product[] }>(
+        "/products?category=" + encodeURIComponent(c.slug) + "&page_size=1",
+      ).catch(() => ({ items: [] as Product[] }));
+      return [c.id, res.items[0]?.images[0]] as const;
+    }),
+  );
+  const thumbByCategory = new Map(categoryThumbs);
+  const heroSrc = store.hero_image_url || "/art/M02-atlantic.webp";
+  const heroAlt =
+    store.hero_image_alt || "Atlantic blue oversized T-shirt, sample design";
+  const editorialSrc = store.editorial_image_url || "/art/W01-ink.webp";
+  const editorialAlt =
+    store.editorial_image_alt ||
+    "Ink blue women's boxy pocket T-shirt, sample design";
   return (
     <>
       <section className="hero">
@@ -32,8 +48,8 @@ export default async function Home() {
         <div className="hero-art">
           <span className="hero-orbit" />
           <Image
-            src="/art/M02-atlantic.webp"
-            alt="Atlantic blue oversized T-shirt, sample design"
+            src={heroSrc}
+            alt={heroAlt}
             width={800}
             height={850}
             priority
@@ -55,8 +71,7 @@ export default async function Home() {
           </div>
           <div className="category-tiles">
             {categories.map((c) => {
-              const image = catalog.items.find((p) => p.category_id === c.id)
-                ?.images[0];
+              const image = thumbByCategory.get(c.id);
               return (
                 <Link
                   href={"/products?category=" + encodeURIComponent(c.slug)}
@@ -114,8 +129,8 @@ export default async function Home() {
             </Link>
           </div>
           <Image
-            src="/art/W01-ink.webp"
-            alt="Ink blue women's boxy pocket T-shirt, sample design"
+            src={editorialSrc}
+            alt={editorialAlt}
             width={800}
             height={800}
             loading="lazy"

@@ -40,6 +40,6 @@ def downgrade():
         for column in columns:
             op.drop_column(table, column)
     for old, new in [("Catalog", "Catalog Manager"), ("Operations", "Operations Manager"),
-                     ("Support", "Support Agent"), ("Analyst", "Read-only Analyst"), ("Owner", "Administrator")]:
+                     ("Support", "Support Agent"), ("Analyst", "Read-only Analyst")]:
         op.execute(sa.text("UPDATE users SET role=:old WHERE role=:new").bindparams(old=old, new=new))
     op.alter_column("users", "role", type_=sa.String(20))

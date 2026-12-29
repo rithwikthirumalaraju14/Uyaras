@@ -329,6 +329,23 @@ def create_order(db, user, quote_id, key):
     return o
 
 
+def release_promo(db, order):
+    if not order.coupon:
+        return False
+    prior = db.scalars(
+        select(OrderEvent.detail).where(OrderEvent.order_id == order.id)
+    ).all()
+    if any(isinstance(d, dict) and d.get("promo_released") for d in prior):
+        return False
+    promo = db.scalar(
+        select(Promotion).where(Promotion.code == order.coupon).with_for_update()
+    )
+    if not promo:
+        return False
+    promo.used = max(0, promo.used - 1)
+    return True
+
+
 def expire_orders(db):
     orders = db.scalars(
         select(Order)
@@ -338,8 +355,9 @@ def expire_orders(db):
     ).all()
     for o in orders:
         release(db, o)
+        promo_released = release_promo(db, o)
         o.status, o.payment = "Payment expired", "Failed"
-        event(db, o, "Payment hold expired; stock released")
+        event(db, o, "Payment hold expired; stock released", promo_released=promo_released)
     return len(orders)
 
 
@@ -411,6 +429,7 @@ def retry_payment(db, order):
         "Pending",
         now() + 900,
     )
+    payment_provider().create(order.id, order.totals["total"])
     db.add(PaymentAttempt(order_id=order.id, amount=order.totals["total"]))
     event(db, order, "Payment retry started")
 
@@ -422,14 +441,22 @@ def request_cancellation(db, o, reason, actor):
             "Cancellation is unavailable after dispatch.")
     previous = o.status
     o.cancellation_reason, o.cancellation_previous = reason, previous
+    # Unpaid attempts cancel immediately with a single event/notification.
+    if previous in ("Pending payment", "Payment failed", "Payment expired"):
+        cancel(
+            db,
+            o,
+            message="Order cancelled by customer: " + reason,
+            actor=actor,
+            source="customer",
+            reason=reason,
+        )
+        return
     o.status = "Cancellation Requested"
     event(db, o, "Cancellation requested: " + reason, actor, "customer", before=previous, after=o.status)
-    # Unpaid attempts can be cancelled immediately; accepted orders require staff review.
-    if previous in ("Pending payment", "Payment failed", "Payment expired"):
-        cancel(db, o)
 
 
-def cancel(db, o):
+def cancel(db, o, message=None, actor="system", source="system", reference="", reason=""):
     require(
         o.status
         in (
@@ -443,11 +470,26 @@ def cancel(db, o):
         ),
         "Order cannot be cancelled after dispatch.",
     )
+    before = {"status": o.status, "payment": o.payment}
     release(db, o)
+    promo_released = release_promo(db, o)
     o.status = "Cancelled"
     if o.payment == "Paid":
         o.payment = "Refund required"
-    event(db, o, "Cancelled; any captured payment requires refund reconciliation")
+    elif o.method == "COD" and o.payment == "COD due":
+        o.payment = "Not required"
+    event(
+        db,
+        o,
+        message or "Cancelled; any captured payment requires refund reconciliation",
+        actor=actor,
+        source=source,
+        reference=reference,
+        before=before,
+        after={"status": o.status, "payment": o.payment},
+        reason=reason,
+        promo_released=promo_released,
+    )
 
 
 def order_action(db, o, data, actor):
@@ -500,9 +542,29 @@ def order_action(db, o, data, actor):
                 )
         o.status = after
     elif action == "cancel":
-        require(data.reason or o.cancellation_reason, "A cancellation reason is required.", 422)
-        o.cancellation_reason = data.reason or o.cancellation_reason
-        cancel(db, o)
+        reason = data.reason or o.cancellation_reason
+        require(reason, "A cancellation reason is required.", 422)
+        o.cancellation_reason = reason
+        cancel(
+            db,
+            o,
+            message="Order cancelled by staff: " + reason,
+            actor=actor,
+            source="staff",
+            reference=data.reference,
+            reason=reason,
+        )
+        audit(
+            db,
+            actor,
+            action,
+            o.id,
+            reference=data.reference,
+            reason=reason,
+            before=before,
+            after={"status": o.status, "payment": o.payment},
+        )
+        return
     elif action == "reject_cancel":
         require(o.status == "Cancellation Requested" and data.reason, "A pending request and rejection reason are required.")
         o.status = o.cancellation_previous
@@ -528,7 +590,8 @@ def order_action(db, o, data, actor):
                 "Remittance must equal recorded collection.",
             )
             ledger.remitted = data.amount
-            o.payment = "COD remitted"
+            if o.payment == "COD collected":
+                o.payment = "COD remitted"
         ledger.reference = data.reference
     elif action == "refund":
         require(

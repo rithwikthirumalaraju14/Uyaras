@@ -33,7 +33,13 @@ export type Product = {
   seo_title: string;
   seo_description: string;
   variants: Variant[];
-  images: { id: string; url: string; alt: string; colour: string | null }[];
+  images: {
+    id: string;
+    url: string;
+    alt: string;
+    colour: string | null;
+    position?: number;
+  }[];
 };
 export type User = { id: string; name: string; email: string; role: string };
 export type Auth = { csrf: string; user: User | null; demo: boolean };
@@ -57,6 +63,8 @@ export type CartLine = {
   quantity: number;
   available: number;
   image: string;
+  discount?: number;
+  included_tax?: number;
 };
 export type Cart = { lines: CartLine[]; subtotal: number };
 export type Estimate = {
@@ -88,18 +96,29 @@ export type Order = {
   payment: string;
   method: string;
   demo: boolean;
+  cancellation_reason?: string;
   totals: Totals;
   address: Address;
   lines: (CartLine & { id: string })[];
   timeline: { message: string; created: number }[];
   shipment: null | { carrier: string; tracking: string; status: string };
-  returns: { id: string; status: string; kind: string }[];
+  returns: {
+    id: string;
+    item_id: string;
+    quantity: number;
+    status: string;
+    kind: string;
+  }[];
   refunds: { amount: number; reference: string }[];
 };
 export type Storefront = {
   featured_collection: string;
   show_category_tiles: boolean;
   show_editorial: boolean;
+  hero_image_url?: string;
+  hero_image_alt?: string;
+  editorial_image_url?: string;
+  editorial_image_alt?: string;
   editorial_title: string;
   editorial_text: string;
   editorial_collection: string;

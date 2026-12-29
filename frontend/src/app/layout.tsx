@@ -31,8 +31,14 @@ export default async function RootLayout({
     name: string;
     slug: string;
   }>("/categories").catch(() => []);
-  const store = await serverApi<{ brand: string }>("/storefront").catch(() => ({
+  const store = await serverApi<{
+    brand: string;
+    announcement: string;
+    demo: boolean;
+  }>("/storefront").catch(() => ({
     brand: "Uyaras",
+    announcement: "A little blue. A little slower. Made for your everyday.",
+    demo: true,
   }));
   return (
     <html lang="en">
@@ -43,7 +49,12 @@ export default async function RootLayout({
             <a href="#main" className="skip-link" tabIndex={0}>
               Skip to content
             </a>
-            <Header categories={categories} brand={store.brand} />
+            <Header
+              categories={categories}
+              brand={store.brand}
+              announcement={store.announcement}
+              demo={store.demo}
+            />
             <main id="main" tabIndex={-1}>
               {children}
             </main>

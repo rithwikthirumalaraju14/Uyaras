@@ -99,7 +99,7 @@ def test_sensitive_mutation_rate_limit_and_recovery(setup):
     from uyaras.db import now
     engine, client = setup
     c = client()
-    key = digest('testclient' + 'mutation:' + digest(c.cookies.get('uyaras_session')))
+    key = digest('ip:testclient:mutation')
     with Session(engine) as db, db.begin():
         db.add(RateLimit(key=key, count=300, expires=now()+900))
     response = c.post('/api/v1/cart/estimate', json={'pin':'520001'})

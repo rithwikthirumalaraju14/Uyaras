@@ -42,8 +42,14 @@ export default async function Products({
   const query = new URLSearchParams(
     Object.entries(params).filter((e): e is [string, string] => !!e[1]),
   );
-  if (params.max_rupees)
-    query.set("max_price", String(Math.round(Number(params.max_rupees) * 100)));
+  if (params.max_rupees) {
+    const parsedMax = Number(params.max_rupees);
+    if (Number.isFinite(parsedMax) && parsedMax >= 0) {
+      query.set("max_price", String(Math.round(parsedMax * 100)));
+    } else {
+      query.delete("max_rupees");
+    }
+  }
   const result = await serverApi<{
     items: Product[];
     total: number;

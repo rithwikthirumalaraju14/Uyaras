@@ -2374,6 +2374,22 @@
               "default": 24,
               "title": "Page Size"
             }
+          },
+          {
+            "name": "slugs",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Slugs"
+            }
           }
         ],
         "responses": {
@@ -2737,8 +2753,8 @@
     },
     "/api/v1/cart/items": {
       "post": {
-        "summary": "Set Cart",
-        "operationId": "set_cart_api_v1_cart_items_post",
+        "summary": "Add Cart",
+        "operationId": "add_cart_api_v1_cart_items_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2857,6 +2873,143 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/cart/items/{sku}": {
+      "patch": {
+        "summary": "Set Cart",
+        "operationId": "set_cart_api_v1_cart_items__sku__patch",
+        "parameters": [
+          {
+            "name": "sku",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sku"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartSetInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -3007,7 +3160,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/CartEstimateView"
+                }
               }
             }
           },
@@ -6679,6 +6834,77 @@
         ],
         "title": "CancellationInput"
       },
+      "CartEstimateView": {
+        "properties": {
+          "totals": {
+            "$ref": "#/components/schemas/TotalView"
+          },
+          "line_discounts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Line Discounts"
+          },
+          "free_shipping_threshold": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Shipping Threshold"
+          },
+          "qualifying_subtotal": {
+            "type": "integer",
+            "title": "Qualifying Subtotal"
+          },
+          "amount_to_free_shipping": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount To Free Shipping"
+          },
+          "free_shipping_progress": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Shipping Progress"
+          },
+          "estimate": {
+            "type": "boolean",
+            "title": "Estimate"
+          },
+          "stock_reserved": {
+            "type": "boolean",
+            "title": "Stock Reserved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "totals",
+          "line_discounts",
+          "free_shipping_threshold",
+          "qualifying_subtotal",
+          "amount_to_free_shipping",
+          "free_shipping_progress",
+          "estimate",
+          "stock_reserved"
+        ],
+        "title": "CartEstimateView"
+      },
       "CartInput": {
         "properties": {
           "sku": {
@@ -6690,7 +6916,7 @@
           "quantity": {
             "type": "integer",
             "maximum": 20.0,
-            "minimum": 0.0,
+            "minimum": 1.0,
             "title": "Quantity"
           }
         },
@@ -6701,6 +6927,22 @@
           "quantity"
         ],
         "title": "CartInput"
+      },
+      "CartSetInput": {
+        "properties": {
+          "quantity": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Quantity"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "quantity"
+        ],
+        "title": "CartSetInput"
       },
       "CategoryInput": {
         "properties": {
@@ -6916,8 +7158,58 @@
         ],
         "title": "Login"
       },
+      "Measurement": {
+        "properties": {
+          "size": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Size"
+          },
+          "chest": {
+            "type": "number",
+            "maximum": 300.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Chest"
+          },
+          "length": {
+            "type": "number",
+            "maximum": 300.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Length"
+          },
+          "shoulder": {
+            "type": "number",
+            "maximum": 150.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Shoulder"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "size",
+          "chest",
+          "length",
+          "shoulder"
+        ],
+        "title": "Measurement"
+      },
       "MediaConfirm": {
         "properties": {
+          "colour": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour"
+          },
           "product_id": {
             "type": "string",
             "title": "Product Id"
@@ -6945,6 +7237,19 @@
       },
       "MediaEdit": {
         "properties": {
+          "colour": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour"
+          },
           "alt": {
             "type": "string",
             "maxLength": 200,
@@ -7013,6 +7318,17 @@
       },
       "MediaView": {
         "properties": {
+          "colour": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour"
+          },
           "id": {
             "type": "string",
             "title": "Id"
@@ -7217,6 +7533,40 @@
             "title": "Fabric",
             "default": ""
           },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "",
+              "Slim",
+              "Regular",
+              "Relaxed",
+              "Oversized"
+            ],
+            "title": "Fit",
+            "default": ""
+          },
+          "measurements": {
+            "items": {
+              "$ref": "#/components/schemas/Measurement"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Measurements"
+          },
+          "model_reference": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Model Reference",
+            "default": ""
+          },
+          "related_slugs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Related Slugs"
+          },
           "cod_allowed": {
             "type": "boolean",
             "title": "Cod Allowed",
@@ -7288,6 +7638,33 @@
       },
       "ProductView": {
         "properties": {
+          "fit": {
+            "type": "string",
+            "title": "Fit",
+            "default": ""
+          },
+          "measurements": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Measurements",
+            "default": []
+          },
+          "model_reference": {
+            "type": "string",
+            "title": "Model Reference",
+            "default": ""
+          },
+          "related_slugs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Related Slugs",
+            "default": []
+          },
           "id": {
             "type": "string",
             "title": "Id"
@@ -7723,6 +8100,64 @@
       },
       "SettingsInput": {
         "properties": {
+          "featured_collection": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Featured Collection",
+            "default": ""
+          },
+          "show_category_tiles": {
+            "type": "boolean",
+            "title": "Show Category Tiles",
+            "default": true
+          },
+          "show_editorial": {
+            "type": "boolean",
+            "title": "Show Editorial",
+            "default": true
+          },
+          "hero_image_url": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Hero Image Url",
+            "default": ""
+          },
+          "hero_image_alt": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Hero Image Alt",
+            "default": ""
+          },
+          "editorial_image_url": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Editorial Image Url",
+            "default": ""
+          },
+          "editorial_image_alt": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Editorial Image Alt",
+            "default": ""
+          },
+          "editorial_title": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Editorial Title",
+            "default": "Some things just feel like you."
+          },
+          "editorial_text": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Editorial Text",
+            "default": "A favourite tee. A familiar song. The colour of a clear evening. Uyaras is our little space for the things that make everyday feel good."
+          },
+          "editorial_collection": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Editorial Collection",
+            "default": "everyday"
+          },
           "brand": {
             "type": "string",
             "maxLength": 80,
@@ -8033,6 +8468,18 @@
             ],
             "title": "Regular Price"
           },
+          "swatch_hex": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Swatch Hex"
+          },
           "active": {
             "type": "boolean",
             "title": "Active",
@@ -8052,6 +8499,17 @@
       },
       "VariantView": {
         "properties": {
+          "swatch_hex": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Swatch Hex"
+          },
           "sku": {
             "type": "string",
             "title": "Sku"

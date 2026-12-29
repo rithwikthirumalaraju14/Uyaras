@@ -89,7 +89,24 @@ def seed(db):
     db.add(Promotion(code="WELCOME10", percent=10, minimum=99900, limit=100))
 
 
+def smtp_config_error():
+    if not os.getenv("SMTP_HOST"):
+        return None
+    if not os.getenv("SMTP_FROM"):
+        return "SMTP_FROM is required when SMTP_HOST is configured."
+    if os.getenv("SMTP_USER") and not os.getenv("SMTP_PASSWORD"):
+        return "SMTP_PASSWORD is required when SMTP_USER is configured."
+    port_raw = os.getenv("SMTP_PORT", "587")
+    try:
+        int(port_raw)
+    except ValueError:
+        return "SMTP_PORT must be a valid integer."
+    return None
+
+
 def worker(engine, once=False):
+    import logging
+    worker_log = logging.getLogger("uyaras.worker")
     while True:
         with Session(engine) as db, db.begin():
             expire_orders(db)
@@ -98,6 +115,13 @@ def worker(engine, once=False):
             db.execute(delete(RateLimit).where(RateLimit.expires < now()))
         # With no SMTP account configured, messages remain queued rather than pretending delivery.
         if os.getenv("SMTP_HOST"):
+            config_err = smtp_config_error()
+            if config_err:
+                worker_log.error(json.dumps({"type": "smtp_config_error", "error": config_err}))
+                if once:
+                    return
+                time.sleep(15)
+                continue
             with Session(engine) as db, db.begin():
                 jobs = db.scalars(
                     select(Outbox)
@@ -121,13 +145,17 @@ def worker(engine, once=False):
                 with Session(engine) as db:
                     job = db.get(Outbox, job_id)
                     u = db.get(User, job.user_id)
-                    message = EmailMessage()
-                    message["From"] = os.environ["SMTP_FROM"]
-                    message["To"] = u.email
-                    message["Subject"] = job.subject
-                    message["Message-ID"] = f"<{job.id}@uyaras.local>"
-                    message.set_content(job.message)
+                    if not u:
+                        job.status = "failed"
+                        db.commit()
+                        continue
                     try:
+                        message = EmailMessage()
+                        message["From"] = os.environ["SMTP_FROM"]
+                        message["To"] = u.email
+                        message["Subject"] = job.subject
+                        message["Message-ID"] = f"<{job.id}@uyaras.local>"
+                        message.set_content(job.message)
                         with smtplib.SMTP(
                             os.environ["SMTP_HOST"],
                             int(os.getenv("SMTP_PORT", "587")),
@@ -141,7 +169,8 @@ def worker(engine, once=False):
                             smtp.send_message(message)
                         job.status = "sent"
                         job.message = "Delivered account notification"
-                    except (OSError, smtplib.SMTPException):
+                    except (KeyError, ValueError, OSError, smtplib.SMTPException) as exc:
+                        worker_log.error(json.dumps({"type": "smtp_delivery_error", "job_id": job.id, "error": type(exc).__name__}))
                         job.status = "failed" if job.attempts >= 8 else "retry"
                         job.available = now() + min(3600, 30 * 2**job.attempts)
                     db.commit()

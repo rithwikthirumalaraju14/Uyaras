@@ -1,7 +1,7 @@
 "use client";
 import { use, useEffect, useState } from "react";
 import { useStore } from "@/components/store-provider";
-import { Order } from "@/lib/types";
+import { Order, money } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { OrderTotals } from "@/components/totals";
 export default function OrderPage({
@@ -15,6 +15,7 @@ export default function OrderPage({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [cancellationReason, setCancellationReason] = useState("");
+  const [returnItemId, setReturnItemId] = useState("");
   useEffect(() => {
     if (ready)
       api<Order>("/orders/" + id)
@@ -46,7 +47,12 @@ export default function OrderPage({
             <div>
               <h2>{order.status}</h2>
               <p>Payment: {order.payment}</p>
-              {order.status === "Pending payment" && (
+              {order.cancellation_reason && (
+                <p className="muted">
+                  Cancellation reason: {order.cancellation_reason}
+                </p>
+              )}
+              {order.demo && order.status === "Pending payment" && (
                 <div className="tabs">
                   <Button
                     onClick={() =>
@@ -65,11 +71,12 @@ export default function OrderPage({
                   </Button>
                 </div>
               )}
-              {["Payment failed", "Payment expired"].includes(order.status) && (
-                <Button onClick={() => void act("/payment-retry")}>
-                  Retry test payment
-                </Button>
-              )}
+              {order.demo &&
+                ["Payment failed", "Payment expired"].includes(order.status) && (
+                  <Button onClick={() => void act("/payment-retry")}>
+                    Retry test payment
+                  </Button>
+                )}
               {[
                 "Pending payment",
                 "Confirmed",
@@ -90,6 +97,13 @@ export default function OrderPage({
                     {l.colour} / {l.size}
                   </span>
                   <span>Qty {l.quantity}</span>
+                  <span>
+                    {money(l.price * l.quantity)}
+                    {l.discount ? ` (−${money(l.discount)})` : ""}
+                    {l.included_tax
+                      ? ` · incl. tax ${money(l.included_tax)}`
+                      : ""}
+                  </span>
                 </div>
               ))}
               {order.shipment && (
@@ -112,7 +126,24 @@ export default function OrderPage({
                   </li>
                 ))}
               </ol>
-              {order.status === "Delivered" && (
+              {order.status === "Delivered" && (() => {
+                const selectedItem =
+                  order.lines.find((l) => l.id === returnItemId) ||
+                  order.lines[0];
+                const usedQty = selectedItem
+                  ? order.returns
+                      .filter(
+                        (r) =>
+                          r.item_id === selectedItem.id &&
+                          r.status !== "rejected",
+                      )
+                      .reduce((sum, r) => sum + r.quantity, 0)
+                  : 0;
+                const remainingQty = Math.max(
+                  0,
+                  (selectedItem?.quantity || 0) - usedQty,
+                );
+                return (
                 <form
                   className="form"
                   onSubmit={async (e) => {
@@ -135,7 +166,11 @@ export default function OrderPage({
                   <h2>Return or exchange</h2>
                   <label>
                     Item
-                    <select name="item">
+                    <select
+                      name="item"
+                      value={selectedItem?.id || ""}
+                      onChange={(e) => setReturnItemId(e.target.value)}
+                    >
                       {order.lines.map((l) => (
                         <option key={l.id} value={l.id}>
                           {l.name} / {l.size}
@@ -144,13 +179,14 @@ export default function OrderPage({
                     </select>
                   </label>
                   <label>
-                    Quantity
+                    Quantity ({remainingQty} returnable)
                     <input
                       name="quantity"
                       type="number"
                       min="1"
-                      max="20"
+                      max={Math.max(1, remainingQty)}
                       defaultValue="1"
+                      disabled={remainingQty < 1}
                       required
                     />
                   </label>
@@ -167,10 +203,13 @@ export default function OrderPage({
                     Reason
                     <textarea name="reason" minLength={3} required />
                   </label>
-                  <Button type="submit">Request review</Button>
+                  <Button type="submit" disabled={remainingQty < 1}>
+                    Request review
+                  </Button>
                   <p role="status">{message}</p>
                 </form>
-              )}
+                );
+              })()}
               {order.returns.map((r) => (
                 <p key={r.id}>
                   {r.kind}: {r.status}

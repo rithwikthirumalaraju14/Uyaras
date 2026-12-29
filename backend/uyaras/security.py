@@ -127,8 +127,16 @@ def merge_cart(db, old_key, new_key):
     db.get(Cart, new_key).version += 1
 
 
-def throttle(db, request, action, limit=40):
-    key = digest((request.client.host if request.client else "local") + action)
+def client_ip(request: Request) -> str:
+    if os.getenv("TRUST_CF_HEADERS", "").lower() == "true":
+        cf_ip = request.headers.get("cf-connecting-ip", "").strip()
+        if cf_ip:
+            return cf_ip
+    return request.client.host if request.client else "local"
+
+
+def throttle(db, request, action, limit=40, subject=None):
+    key = digest((subject if subject is not None else client_ip(request)) + ":" + action)
     db.execute(
         insert(RateLimit)
         .values(key=key, count=0, expires=now() + 900)

@@ -197,6 +197,11 @@ const settingLabels: Record<string, string> = {
   featured_collection: "Featured collection slug (blank = all)",
   show_category_tiles: "Show category tiles",
   show_editorial: "Show editorial section",
+  hero_image_url: "Hero image URL (/art/..., /api/..., or https://...)",
+  hero_image_alt: "Hero image description",
+  editorial_image_url:
+    "Editorial image URL (/art/..., /api/..., or https://...)",
+  editorial_image_alt: "Editorial image description",
   editorial_title: "Editorial heading",
   editorial_text: "Editorial description",
   editorial_collection: "Editorial collection slug",
@@ -206,6 +211,7 @@ const settingLabels: Record<string, string> = {
   return_days: "Return request window (days)",
   returns_policy: "Returns & exchanges policy",
   shipping_policy: "Shipping policy",
+  refund_policy: "Refund policy",
   cancellation_policy: "Cancellation policy",
   privacy_policy: "Privacy policy",
   terms: "Terms",
@@ -453,7 +459,7 @@ export default function Admin() {
               Previous page
             </Button>
             <span>
-              Page {page} of {String(data.pages || 1)} ?{" "}
+              Page {page} of {String(data.pages || 1)} ·{" "}
               {String(data.total || 0)} records
             </span>
             <Button
@@ -847,7 +853,8 @@ function MediaUpload({
 }) {
   const { api } = useStore();
   const [message, setMessage] = useState("");
-  const [productId, setProductId] = useState(products[0]?.id || "");
+  const [productId, setProductId] = useState("");
+  const selectedProductId = productId || products[0]?.id || "";
   return (
     <form
       className="form admin-form"
@@ -896,7 +903,7 @@ function MediaUpload({
         Product
         <select
           name="product"
-          value={productId}
+          value={selectedProductId}
           onChange={(e) => setProductId(e.target.value)}
         >
           {products.map((p) => (
@@ -908,12 +915,12 @@ function MediaUpload({
       </label>
       <label>
         Image colour
-        <select key={productId} name="colour">
-          <option value="">Universal ? all colours</option>
+        <select key={selectedProductId} name="colour">
+          <option value="">Universal — all colours</option>
           {[
             ...new Set(
               products
-                .find((p) => p.id === productId)
+                .find((p) => p.id === selectedProductId)
                 ?.variants.map((v) => v.colour) || [],
             ),
           ].map((c) => (

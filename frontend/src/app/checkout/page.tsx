@@ -3,12 +3,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/components/store-provider";
+import { useShopping } from "@/components/shopping-provider";
 import { Button } from "@/components/ui/button";
 import { Address, Quote, Order } from "@/lib/types";
 import { AddressForm } from "@/components/address-form";
 import { OrderTotals } from "@/components/totals";
 export default function Checkout() {
   const { auth, ready, api } = useStore();
+  const { cart } = useShopping();
   const userId = auth?.user?.id;
   const router = useRouter();
   const [addresses, setAddresses] = useState<Address[]>([]);
@@ -41,6 +43,17 @@ export default function Checkout() {
         <p>Sign in before final checkout. Your bag will come with you.</p>
         <Link className="pill-button" href="/account">
           Sign in or create an account →
+        </Link>
+      </section>
+    );
+  if (cart && !cart.lines.length)
+    return (
+      <section className="section narrow">
+        <p className="eyebrow">MAKE IT YOUR EVERYDAY</p>
+        <h1>Your bag is empty.</h1>
+        <p>Add a piece to your bag before proceeding to checkout.</p>
+        <Link className="pill-button" href="/products">
+          Explore the collection →
         </Link>
       </section>
     );

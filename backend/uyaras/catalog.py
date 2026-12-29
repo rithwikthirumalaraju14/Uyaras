@@ -1,4 +1,4 @@
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, case
 from .models import (
     Category,
     Product,
@@ -75,8 +75,21 @@ def cart_view(db, key):
         stock = db.get(Inventory, v.sku)
         media = db.scalar(
             select(Media)
-            .where(Media.product_id == p.id)
-            .order_by(Media.position)
+            .where(
+                Media.product_id == p.id,
+                or_(
+                    func.lower(func.trim(Media.colour)) == v.colour.strip().lower(),
+                    Media.colour.is_(None),
+                ),
+            )
+            .order_by(
+                case(
+                    (func.lower(func.trim(Media.colour)) == v.colour.strip().lower(), 0),
+                    else_=1,
+                ),
+                Media.position,
+                Media.id,
+            )
             .limit(1)
         )
         lines.append(
@@ -90,7 +103,7 @@ def cart_view(db, key):
                 regular_price=v.regular_price,
                 cod_allowed=p.cod_allowed,
                 quantity=line.quantity,
-                available=stock.on_hand - stock.reserved,
+                available=stock.on_hand - stock.reserved if stock else 0,
                 published=visible(db, p) and v.active,
                 image=media.url if media else "",
             )

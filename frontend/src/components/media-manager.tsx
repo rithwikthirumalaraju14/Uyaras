@@ -28,7 +28,7 @@ export function MediaManager({
             {p.name} · {p.images.length} images
           </summary>
           <div className="product-grid">
-            {p.images.map((im, index) => (
+            {p.images.map((im) => (
               <form
                 key={im.id}
                 className="form"
@@ -75,7 +75,7 @@ export function MediaManager({
                     type="number"
                     min="0"
                     max="100"
-                    defaultValue={index}
+                    defaultValue={im.position ?? 0}
                   />
                 </label>
                 <label>

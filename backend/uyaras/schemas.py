@@ -175,6 +175,10 @@ class SettingsInput(Input):
     featured_collection: str = Field(default="", max_length=120)
     show_category_tiles: bool = True
     show_editorial: bool = True
+    hero_image_url: str = Field(default="", max_length=500)
+    hero_image_alt: str = Field(default="", max_length=200)
+    editorial_image_url: str = Field(default="", max_length=500)
+    editorial_image_alt: str = Field(default="", max_length=200)
     editorial_title: str = Field(default="Some things just feel like you.", max_length=160)
     editorial_text: str = Field(default="A favourite tee. A familiar song. The colour of a clear evening. Uyaras is our little space for the things that make everyday feel good.", max_length=1000)
     editorial_collection: str = Field(default="everyday", max_length=120)
@@ -220,6 +224,26 @@ class SettingsInput(Input):
     policies_confirmed: bool = False
     inventory_confirmed: bool = False
     ordering_enabled: bool = False
+
+    @model_validator(mode="after")
+    def valid_image_urls(self):
+        for field_name in ("hero_image_url", "editorial_image_url"):
+            val = getattr(self, field_name)
+            if not val:
+                continue
+            if val.startswith("//"):
+                raise ValueError(f"{field_name} cannot be protocol-relative.")
+            if not (val.startswith("/art/") or val.startswith("/api/") or val.startswith("https://")):
+                raise ValueError(f"{field_name} must be empty, /art/..., /api/..., or https://...")
+        return self
+
+
+class MockWebhookInput(Input):
+    id: str = Field(min_length=1, max_length=100)
+    order_id: str = Field(min_length=1, max_length=64)
+    amount: int = Field(ge=0, strict=True)
+    currency: Literal["INR"]
+    outcome: Literal["captured", "failed"]
 
 
 class ActionInput(Input):

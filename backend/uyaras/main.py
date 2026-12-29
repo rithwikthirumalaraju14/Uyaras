@@ -57,14 +57,28 @@ def create_app(engine=None):
     async def headers(request, call_next):
         started = time.monotonic()
         request.state.request_id = uid()
-        if int(request.headers.get("content-length", "0") or 0) > 2_000_000:
-            return error_response(request, 413, "Request body is too large.")
         try:
+            raw_len = request.headers.get("content-length")
+            if raw_len is not None and raw_len.strip() != "":
+                try:
+                    content_length = int(raw_len)
+                except ValueError:
+                    return error_response(request, 400, "Invalid Content-Length header.")
+                if content_length < 0:
+                    return error_response(request, 400, "Invalid Content-Length header.")
+                if content_length > 2_000_000:
+                    return error_response(request, 413, "Request body is too large.")
             path = request.url.path
             if request.method in {"POST", "PATCH", "DELETE"} and (path.startswith("/api/v1/checkout") or path.startswith("/api/v1/orders") or path.startswith("/api/v1/admin") or path == "/api/v1/cart/estimate"):
                 def limit_mutations():
                     with Session(api.state.engine) as rate_db:
-                        throttle(rate_db, request, "mutation:" + digest(request.cookies.get("uyaras_session", "")), 300)
+                        cookie_token = request.cookies.get("uyaras_session", "")
+                        sess = rate_db.get(LoginSession, digest(cookie_token)) if cookie_token else None
+                        if sess and sess.expires > now() and sess.user_id:
+                            subject = f"user:{sess.user_id}"
+                        else:
+                            subject = f"ip:{client_ip(request)}"
+                        throttle(rate_db, request, "mutation", 300, subject=subject)
                 await run_in_threadpool(limit_mutations)
             response = await call_next(request)
         except HTTPException as exc:
@@ -462,32 +476,25 @@ def create_app(engine=None):
             401,
         )
         try:
-            data = json.loads(raw)
+            raw_json = json.loads(raw)
         except ValueError:
             raise HTTPException(422, "Invalid JSON")
+        from pydantic import ValidationError
+        try:
+            event_data = MockWebhookInput.model_validate(raw_json)
+        except ValidationError as exc:
+            return error_response(
+                request,
+                422,
+                "Invalid webhook event.",
+                [{"field": ".".join(str(p) for p in e["loc"]), "message": e["msg"]} for e in exc.errors()],
+            )
+        o = lock_order(db, event_data.order_id)
         require(
-            isinstance(data, dict)
-            and all(
-                k in data for k in ("id", "order_id", "amount", "currency", "outcome")
-            ),
-            "Invalid event.",
-            422,
-        )
-        require(
-            isinstance(data["id"], str)
-            and 1 <= len(data["id"]) <= 100
-            and data["outcome"] in ("captured", "failed"),
-            "Invalid event.",
-            422,
-        )
-        o = lock_order(db, data["order_id"])
-        require(
-            data["currency"] == "INR"
-            and type(data["amount"]) is int
-            and data["amount"] == o.totals["total"],
+            event_data.currency == "INR" and event_data.amount == o.totals["total"],
             "Payment amount mismatch.",
         )
-        prior = db.get(Webhook, data["id"])
+        prior = db.get(Webhook, event_data.id)
         bodyhash = hashlib.sha256(raw).hexdigest()
         if prior:
             require(
@@ -495,8 +502,8 @@ def create_app(engine=None):
                 "Event ID reused with different payload.",
             )
             return {"duplicate": True}
-        db.add(Webhook(id=data["id"], payload_hash=bodyhash))
-        payment_result(db, o, data["outcome"], data["id"])
+        db.add(Webhook(id=event_data.id, payload_hash=bodyhash))
+        payment_result(db, o, event_data.outcome, event_data.id)
         return {"ok": True}
 
     @api.post("/api/v1/orders/{order_id}/returns")
@@ -509,6 +516,25 @@ def create_app(engine=None):
         u = staff(db, request)
         require(1 <= page <= 10000, "Invalid page.", 422)
         if resource == "dashboard":
+            delivered_ids = select(Order.id).where(
+                or_(
+                    Order.status.in_({"Delivered", "Return requested", "Returned"}),
+                    Order.id.in_(select(Shipment.order_id).where(Shipment.delivered > 0)),
+                )
+            )
+            gross_net = db.scalar(
+                select(
+                    func.coalesce(
+                        func.sum(OrderItem.price * OrderItem.quantity - OrderItem.discount),
+                        0,
+                    )
+                ).where(OrderItem.order_id.in_(delivered_ids))
+            ) or 0
+            refunds_total = db.scalar(
+                select(func.coalesce(func.sum(Refund.amount), 0)).where(
+                    Refund.order_id.in_(delivered_ids)
+                )
+            ) or 0
             return {
                 "orders": db.scalar(select(func.count()).select_from(Order)),
                 "customers": db.scalar(
@@ -523,13 +549,8 @@ def create_app(engine=None):
                         Inventory.on_hand - Inventory.reserved <= Inventory.low_stock
                     )
                 ),
-                "sales": db.scalar(
-                    select(
-                        func.coalesce(func.sum(OrderItem.price * OrderItem.quantity), 0)
-                    )
-                    .join(Order, Order.id == OrderItem.order_id)
-                    .where(Order.status == "Delivered")
-                ),
+                "sales": max(0, gross_net - refunds_total),
+                "sales_label": "Net Delivered Merchandise Sales (excl. shipping/COD)",
                 "mode": "Preview: no real orders",
                 "production_ordering": False,
             }

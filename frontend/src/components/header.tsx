@@ -6,9 +6,13 @@ import { useShopping } from "./shopping-provider";
 export function Header({
   categories,
   brand,
+  announcement,
+  demo,
 }: {
   categories: { id: string; name: string; slug: string }[];
   brand: string;
+  announcement: string;
+  demo: boolean;
 }) {
   const { auth } = useStore();
   const { cart, setBagOpen } = useShopping();
@@ -16,8 +20,8 @@ export function Header({
   return (
     <>
       <div className="preview-banner">
-        UYARAS PREVIEW · Sample products & prices · No real purchases or
-        dispatch
+        {announcement || "A little blue. A little slower. Made for your everyday."}
+        {demo ? " · Preview only" : ""}
       </div>
       <header className="site-header">
         <Link href="/" className="wordmark" aria-label="Uyaras home">
