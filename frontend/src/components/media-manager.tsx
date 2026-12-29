@@ -41,6 +41,7 @@ export function MediaManager({
                       {
                         alt: f.get("alt"),
                         position: Number(f.get("position")),
+                        colour: f.get("colour") || null,
                       },
                       "PATCH",
                     );
@@ -76,6 +77,15 @@ export function MediaManager({
                     max="100"
                     defaultValue={index}
                   />
+                </label>
+                <label>
+                  Image colour
+                  <select name="colour" defaultValue={im.colour || ""}>
+                    <option value="">Universal — all colours</option>
+                    {[...new Set(p.variants.map((v) => v.colour))].map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
                 </label>
                 <Button type="submit">Save image</Button>
                 <Button

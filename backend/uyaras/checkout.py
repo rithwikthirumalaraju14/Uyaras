@@ -117,6 +117,10 @@ def calculate_cart(db, key, pin, method, coupon="", address=None, require_stock=
         remaining -= amount
     return dict(
         line_discounts=line_discounts,
+        free_shipping_threshold=rule.free_over or None,
+        qualifying_subtotal=subtotal-discount,
+        amount_to_free_shipping=max(0, rule.free_over-(subtotal-discount)) if rule.free_over else None,
+        free_shipping_progress=min(100, (subtotal-discount)*100//rule.free_over) if rule.free_over else None,
         lines=[
             {k: l[k] for k in ("sku", "name", "size", "colour", "price", "quantity")}
             for l in cart["lines"]

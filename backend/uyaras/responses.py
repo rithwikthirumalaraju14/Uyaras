@@ -31,6 +31,7 @@ class SessionView(BaseModel):
 
 
 class VariantView(BaseModel):
+    swatch_hex: str | None = None
     sku: str
     product_id: str
     size: str
@@ -42,6 +43,7 @@ class VariantView(BaseModel):
 
 
 class MediaView(BaseModel):
+    colour: str | None = None
     id: str
     url: str
     alt: str
@@ -49,6 +51,10 @@ class MediaView(BaseModel):
 
 
 class ProductView(BaseModel):
+    fit: str = ""
+    measurements: list[dict] = []
+    model_reference: str = ""
+    related_slugs: list[str] = []
     id: str
     name: str
     slug: str
@@ -85,6 +91,17 @@ class TotalView(BaseModel):
     tax_bps: int
     total: int
     currency: Literal["INR"]
+
+
+class CartEstimateView(BaseModel):
+    totals: TotalView
+    line_discounts: dict[str, int]
+    free_shipping_threshold: int | None
+    qualifying_subtotal: int
+    amount_to_free_shipping: int | None
+    free_shipping_progress: int | None
+    estimate: bool
+    stock_reserved: bool
 
 
 class OrderView(BaseModel):

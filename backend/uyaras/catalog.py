@@ -99,7 +99,7 @@ def cart_view(db, key):
 
 
 def catalog_query(db, q="", category="", collection="", size="", colour="", sort="newest",
-                  min_price=0, max_price=100000000, available=False, page=1, page_size=24):
+                  min_price=0, max_price=100000000, available=False, page=1, page_size=24, slugs=None):
     categories = {c.id: c for c in db.scalars(select(Category))}
     def published(key, seen=None):
         seen = set() if seen is None else seen
@@ -109,6 +109,7 @@ def catalog_query(db, q="", category="", collection="", size="", colour="", sort
         return c.published and (not c.parent_id or published(c.parent_id, seen))
     ids = [key for key in categories if published(key)]
     query = select(Product).where(Product.status == "published", Product.category_id.in_(ids))
+    if slugs is not None: query = query.where(Product.slug.in_(slugs))
     if category:
         query = query.where(Product.category_id.in_([c.id for c in categories.values() if c.slug == category]))
     if collection:

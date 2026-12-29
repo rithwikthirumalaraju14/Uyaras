@@ -5,6 +5,8 @@ import "./uyaras.css";
 import { StoreProvider } from "@/components/store-provider";
 import { Header } from "@/components/header";
 import { WebVitals } from "@/components/web-vitals";
+import { ShoppingProvider } from "@/components/shopping-provider";
+import { BagDrawer } from "@/components/bag";
 import { serverApi, serverAll } from "@/lib/server-api";
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.PUBLIC_ORIGIN || "http://localhost:3000"),
@@ -24,7 +26,11 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const categories = await serverAll<{id:string;name:string;slug:string}>("/categories").catch(()=>[]);
+  const categories = await serverAll<{
+    id: string;
+    name: string;
+    slug: string;
+  }>("/categories").catch(() => []);
   const store = await serverApi<{ brand: string }>("/storefront").catch(() => ({
     brand: "Uyaras",
   }));
@@ -33,49 +39,54 @@ export default async function RootLayout({
       <body>
         <WebVitals />
         <StoreProvider>
-          <a href="#main" className="skip-link" tabIndex={0}>
-            Skip to content
-          </a>
-          <Header categories={categories} brand={store.brand} />
-          <main id="main" tabIndex={-1}>{children}</main>
-          <footer className="site-footer">
-            <div>
-              <Link className="wordmark" href="/">
-                uyaras
-              </Link>
-              <p>A softer kind of everyday.</p>
-              <small>Designed in blue. Imagined for you.</small>
-            </div>
-            <div>
-              <h2>Explore</h2>
-              <Link href="/products">The collection</Link>
-              <Link href="/account">Your account</Link>
-              <Link href="/orders">Your orders</Link>
-            </div>
-            <div>
-              <h2>Here to help</h2>
-              {[
-                "shipping",
-                "returns",
-                "refunds",
-                "cancellation",
-                "privacy",
-                "terms",
-                "contact",
-              ].map((p) => (
-                <Link key={p} href={"/policies/" + p}>
-                  {p[0].toUpperCase() + p.slice(1)}
+          <ShoppingProvider>
+            <a href="#main" className="skip-link" tabIndex={0}>
+              Skip to content
+            </a>
+            <Header categories={categories} brand={store.brand} />
+            <main id="main" tabIndex={-1}>
+              {children}
+            </main>
+            <BagDrawer />
+            <footer className="site-footer">
+              <div>
+                <Link className="wordmark" href="/">
+                  uyaras
                 </Link>
-              ))}
-            </div>
-            <div className="footer-note">
-              A brand in the making.
-              <br />
-              This is a development preview.
-              <br />
-              No real orders are accepted.
-            </div>
-          </footer>
+                <p>A softer kind of everyday.</p>
+                <small>Designed in blue. Imagined for you.</small>
+              </div>
+              <div>
+                <h2>Explore</h2>
+                <Link href="/products">The collection</Link>
+                <Link href="/account">Your account</Link>
+                <Link href="/orders">Your orders</Link>
+              </div>
+              <div>
+                <h2>Here to help</h2>
+                {[
+                  "shipping",
+                  "returns",
+                  "refunds",
+                  "cancellation",
+                  "privacy",
+                  "terms",
+                  "contact",
+                ].map((p) => (
+                  <Link key={p} href={"/policies/" + p}>
+                    {p[0].toUpperCase() + p.slice(1)}
+                  </Link>
+                ))}
+              </div>
+              <div className="footer-note">
+                A brand in the making.
+                <br />
+                This is a development preview.
+                <br />
+                No real orders are accepted.
+              </div>
+            </footer>
+          </ShoppingProvider>
         </StoreProvider>
       </body>
     </html>

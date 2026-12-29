@@ -32,7 +32,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.concurrency import run_in_threadpool
 from .admin_queries import admin_collection
 from .pagination import page_query, page_items
-from .responses import SessionView, ProductView, ProductList, OrderView, ErrorEnvelope
+from .responses import SessionView, ProductView, ProductList, OrderView, ErrorEnvelope, CartEstimateView
 
 
 def create_app(engine=None):
@@ -314,9 +314,12 @@ def create_app(engine=None):
         available: bool = False,
         page: int = 1,
         page_size: int = 24,
+        slugs: str | None = None,
         db: Session = DB,
     ):
-        return catalog_query(db, q, category, collection, size, colour, sort, min_price, max_price, available, page, page_size)
+        selected = None if slugs is None else list(dict.fromkeys(slugs.split(",")))
+        require(selected is None or (1 <= len(selected) <= 8 and all(0 < len(s) <= 160 for s in selected)), "Provide one to eight product slugs.", 422)
+        return catalog_query(db, q, category, collection, size, colour, sort, min_price, max_price, available, page, page_size, selected)
 
     @api.get("/api/v1/products/{slug}", response_model=ProductView)
     def product(slug: str, db: Session = DB):
@@ -330,24 +333,36 @@ def create_app(engine=None):
         return cart_view(db, cart_key(s, u))
 
     @api.post("/api/v1/cart/items")
-    def set_cart(data: CartInput, request: Request, db: Session = DB):
+    def add_cart(data: CartInput, request: Request, db: Session = DB):
+        return mutate_cart(data.sku, data.quantity, request, db, True)
+
+    @api.patch("/api/v1/cart/items/{sku}")
+    def set_cart(sku: str, data: CartSetInput, request: Request, db: Session = DB):
+        return mutate_cart(sku, data.quantity, request, db, False)
+
+    def mutate_cart(sku, quantity, request, db, additive):
         s, u = identity(db, request, True)
         key = cart_key(s, u)
         cart = lock_cart(db, key)
-        v = db.get(Variant, data.sku)
+        line = db.get(CartItem, (key, sku))
+        if not additive and quantity == 0:
+            if line: db.delete(line)
+            cart.version += 1
+            db.flush()
+            return cart_view(db, key)
+        v = db.get(Variant, sku)
         require(
             v and v.active and visible(db, db.get(Product, v.product_id)),
             "Variant unavailable.",
             404,
         )
-        line = db.get(CartItem, (key, v.sku))
-        if data.quantity == 0:
-            if line:
-                db.delete(line)
-        elif line:
-            line.quantity = data.quantity
+        target = quantity + (line.quantity if line and additive else 0)
+        stock = db.scalar(select(Inventory).where(Inventory.sku == sku).with_for_update())
+        require(stock and target <= min(20, stock.on_hand-stock.reserved), "Requested quantity is unavailable.")
+        if line:
+            line.quantity = target
         else:
-            db.add(CartItem(cart_id=key, sku=v.sku, quantity=data.quantity))
+            db.add(CartItem(cart_id=key, sku=v.sku, quantity=target))
         cart.version += 1
         db.flush()
         return cart_view(db, key)
@@ -361,7 +376,7 @@ def create_app(engine=None):
             "demo": demo_mode(),
         }
 
-    @api.post("/api/v1/cart/estimate")
+    @api.post("/api/v1/cart/estimate", response_model=CartEstimateView)
     def cart_estimate(data: EstimateInput, request: Request, db: Session = DB):
         s, u = identity(db, request, True)
         return {**calculate_cart(db, cart_key(s, u), data.pin, data.method, data.coupon, require_stock=False),

@@ -38,7 +38,18 @@ class AddressInput(Profile):
 
 class CartInput(Input):
     sku: str = Field(min_length=1, max_length=80)
+    quantity: int = Field(ge=1, le=20, strict=True)
+
+
+class CartSetInput(Input):
     quantity: int = Field(ge=0, le=20, strict=True)
+
+
+class Measurement(Input):
+    size: str = Field(min_length=1, max_length=20)
+    chest: float = Field(gt=0, le=300, allow_inf_nan=False)
+    length: float = Field(gt=0, le=300, allow_inf_nan=False)
+    shoulder: float = Field(gt=0, le=150, allow_inf_nan=False)
 
 
 class QuoteInput(Input):
@@ -92,10 +103,23 @@ class ProductInput(Input):
     status: Literal["draft", "published", "archived"] = "draft"
     care: str = Field(default="", max_length=2000)
     fabric: str = Field(default="", max_length=2000)
+    fit: Literal["", "Slim", "Regular", "Relaxed", "Oversized"] = ""
+    measurements: list[Measurement] = Field(default_factory=list, max_length=30)
+    model_reference: str = Field(default="", max_length=200)
+    related_slugs: list[str] = Field(default_factory=list, max_length=6)
     cod_allowed: bool = True
     size_guide: str = Field(default="", max_length=2000)
     seo_title: str = Field(default="", max_length=160)
     seo_description: str = Field(default="", max_length=320)
+
+    @model_validator(mode="after")
+    def unique_measurements(self):
+        if len({m.size for m in self.measurements}) != len(self.measurements):
+            raise ValueError("Each size must have one measurement row.")
+        import re
+        if any(not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", s) or len(s)>160 for s in self.related_slugs):
+            raise ValueError("Related products require valid slugs.")
+        return self
 
 
 class VariantInput(Input):
@@ -105,6 +129,7 @@ class VariantInput(Input):
     colour: str = Field(min_length=1, max_length=50)
     price: int = Field(ge=0, le=10000000, strict=True)
     regular_price: int | None = Field(default=None, ge=0, le=10000000, strict=True)
+    swatch_hex: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     active: bool = True
 
     @model_validator(mode="after")
@@ -147,6 +172,12 @@ class PromoInput(Input):
 
 
 class SettingsInput(Input):
+    featured_collection: str = Field(default="", max_length=120)
+    show_category_tiles: bool = True
+    show_editorial: bool = True
+    editorial_title: str = Field(default="Some things just feel like you.", max_length=160)
+    editorial_text: str = Field(default="A favourite tee. A familiar song. The colour of a clear evening. Uyaras is our little space for the things that make everyday feel good.", max_length=1000)
+    editorial_collection: str = Field(default="everyday", max_length=120)
     brand: str = Field(default="Uyaras", min_length=1, max_length=80)
     announcement: str = Field(
         default="A little blue. A little slower. Made for your everyday.",
@@ -256,11 +287,13 @@ class MediaInput(Input):
 
 
 class MediaConfirm(Input):
+    colour: str | None = Field(default=None, min_length=1, max_length=50)
     product_id: str
     object_key: str = Field(max_length=300)
     alt: str = Field(min_length=1, max_length=200)
 
 
 class MediaEdit(Input):
+    colour: str | None = Field(default=None, min_length=1, max_length=50)
     alt: str = Field(min_length=1, max_length=200)
     position: int = Field(ge=0, le=100)

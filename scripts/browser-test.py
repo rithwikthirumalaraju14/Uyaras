@@ -10,7 +10,7 @@ from sqlalchemy import create_engine,text,select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from uyaras.db import Base
-from uyaras.models import Inventory,User
+from uyaras.models import Inventory,User,Product,Variant
 from uyaras.manage import seed
 from uyaras.security import hash_password
 
@@ -24,6 +24,10 @@ password=secrets.token_urlsafe(20)
 with Session(engine) as db,db.begin():
     seed(db);db.flush()
     for stock in db.scalars(select(Inventory)):stock.on_hand=10
+    # Disposable fixture measurements only; never written to the store database.
+    product=db.scalar(select(Product).where(Product.slug=='everyday-crew'))
+    product.fit='Regular'
+    product.measurements=[{'size':size,'chest':100,'length':70,'shoulder':44} for size in sorted(set(db.scalars(select(Variant.size).where(Variant.product_id==product.id))))]
     db.add(User(email='owner@uyaras.test',name='Test owner',password=hash_password(password),role='Owner'))
 env={**os.environ,'UYARAS_DATABASE_URL':engine.url.render_as_string(hide_password=False),'PUBLIC_ORIGIN':'http://localhost:3002','BACKEND_URL':'http://127.0.0.1:8005','APP_ENV':'development','NEXT_TELEMETRY_DISABLED':'1','UYARAS_TEST_PASSWORD':password}
 flags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0

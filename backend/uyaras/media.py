@@ -5,7 +5,8 @@ import secrets
 from urllib.parse import quote
 from fastapi import Request
 from sqlalchemy.orm import Session
-from .models import Product, Media
+from .models import Product, Media, Variant
+from sqlalchemy import select
 from .schemas import MediaInput, MediaConfirm, MediaEdit
 from .security import staff, require
 from .catalog import row_dict
@@ -35,14 +36,20 @@ def client():
 
 
 def attach_routes(api, DB):
+    def validate_colour(db, product_id, colour):
+        require(colour is None or db.scalar(select(Variant.sku).where(Variant.product_id == product_id, Variant.colour == colour).limit(1)), "Choose an existing variant colour.", 422)
+
     @api.patch("/api/v1/admin/media/{media_id}")
     def edit_media(media_id: str, data: MediaEdit, request: Request, db: Session = DB):
         u = staff(db, request, "catalog", True)
         m = db.get(Media, media_id)
         require(m, "Image not found.", 404)
+        validate_colour(db, m.product_id, data.colour)
+        before = row_dict(m)
+        m.colour = data.colour
         m.alt = data.alt
         m.position = data.position
-        audit(db, u.id, "media_edited", m.id, alt=m.alt, position=m.position)
+        audit(db, u.id, "media_edited", m.id, before=before, after=row_dict(m))
         return row_dict(m)
 
     @api.delete("/api/v1/admin/media/{media_id}")
@@ -78,6 +85,7 @@ def attach_routes(api, DB):
     def confirm(data: MediaConfirm, request: Request, db: Session = DB):
         u = staff(db, request, "catalog", True)
         require(db.get(Product, data.product_id), "Product not found.", 404)
+        validate_colour(db, data.product_id, data.colour)
         require(
             data.object_key.startswith(f"products/{data.product_id}/{u.id}/")
             and ".." not in data.object_key,
@@ -110,6 +118,7 @@ def attach_routes(api, DB):
         except (ValueError, OSError):
             require(False, "Image could not be decoded.", 422)
         media = Media(
+            colour=data.colour,
             product_id=data.product_id,
             object_key=data.object_key,
             url=os.environ["R2_PUBLIC_URL"].rstrip("/") + "/" + quote(data.object_key),

@@ -1,5 +1,6 @@
 """Boot built images with a disposable PostgreSQL volume/network; never touches the local store."""
 import json
+import os
 import secrets
 import subprocess
 import time
@@ -57,8 +58,16 @@ try:
     payload = json.dumps({"sku": catalog["items"][0]["variants"][0]["sku"], "quantity": 1}).encode()
     request = urllib.request.Request("http://localhost:3003/api/v1/cart/items", data=payload,
         headers={"Content-Type":"application/json", "X-CSRF-Token":session["csrf"], "Origin":"http://localhost:3003"})
-    assert json.load(opener.open(request))["lines"]
-    print("Container smoke passed: migrations, seed, frontend, API proxy, session/CSRF, cart and worker; stock remains zero.")
+    from urllib.error import HTTPError
+    try:
+        opener.open(request)
+        raise AssertionError("Zero-stock cart addition must be rejected")
+    except HTTPError as error:
+        assert error.code == 409
+    assert json.load(opener.open("http://localhost:3003/api/v1/cart"))["lines"] == []
+    print("Container smoke passed: migrations, seed, frontend, API proxy, session/CSRF, out-of-stock rejection and worker; stock remains zero.")
+    if os.getenv("UYARAS_PERF") == "1":
+        subprocess.run(["node", "scripts/storefront-perf.cjs"], cwd=root, check=True)
 finally:
     for container in reversed(containers):
         subprocess.run(["docker", "rm", "-f", "-v", container], capture_output=True)

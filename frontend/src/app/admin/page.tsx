@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useStore } from "@/components/store-provider";
 import { MediaManager } from "@/components/media-manager";
+import { MeasurementEditor } from "@/components/measurement-editor";
 import { Button } from "@/components/ui/button";
 import { Product, Order, money } from "@/lib/types";
 type Row = Record<string, unknown>;
@@ -37,7 +38,22 @@ const fields: Record<string, Field[]> = {
     },
     { key: "description", label: "Description", type: "textarea" },
     { key: "fabric", label: "Fabric details", type: "textarea" },
-    { key: "cod_allowed", label: "Allow COD for this product", type: "checkbox", default: true },
+    {
+      key: "fit",
+      label: "Fit",
+      options: ["", "Slim", "Regular", "Relaxed", "Oversized"],
+    },
+    { key: "model_reference", label: "Model reference (optional)" },
+    {
+      key: "related_slugs",
+      label: "Related product slugs (up to six, comma-separated)",
+    },
+    {
+      key: "cod_allowed",
+      label: "Allow COD for this product",
+      type: "checkbox",
+      default: true,
+    },
     { key: "care", label: "Care instructions", type: "textarea" },
     { key: "size_guide", label: "Size guide", type: "textarea" },
     { key: "seo_title", label: "Search title" },
@@ -49,7 +65,12 @@ const fields: Record<string, Field[]> = {
     { key: "size", label: "Size" },
     { key: "colour", label: "Colour" },
     { key: "price", label: "Price in paise", type: "number", default: 49900 },
-    { key: "regular_price", label: "Regular price in paise (optional)", type: "number" },
+    {
+      key: "regular_price",
+      label: "Regular price in paise (optional)",
+      type: "number",
+    },
+    { key: "swatch_hex", label: "Swatch hex (optional, e.g. #244A68)" },
     { key: "active", label: "Active", type: "checkbox", default: true },
   ],
   inventory: [
@@ -173,6 +194,12 @@ const settingLabels: Record<string, string> = {
   brand: "Brand name",
   announcement: "Announcement",
   hero_title: "Home heading",
+  featured_collection: "Featured collection slug (blank = all)",
+  show_category_tiles: "Show category tiles",
+  show_editorial: "Show editorial section",
+  editorial_title: "Editorial heading",
+  editorial_text: "Editorial description",
+  editorial_collection: "Editorial collection slug",
   hero_text: "Home introduction",
   support_email: "Support email",
   warehouse: "Warehouse and dispatch details",
@@ -228,7 +255,20 @@ export default function Admin() {
     async (resource = tab) => {
       try {
         setError("");
-        setData(await api<Row>("/admin/" + resource + "?page=" + page + "&q=" + encodeURIComponent(search) + "&status=" + encodeURIComponent(statusFilter) + "&customer_id=" + encodeURIComponent(customerFilter)));
+        setData(
+          await api<Row>(
+            "/admin/" +
+              resource +
+              "?page=" +
+              page +
+              "&q=" +
+              encodeURIComponent(search) +
+              "&status=" +
+              encodeURIComponent(statusFilter) +
+              "&customer_id=" +
+              encodeURIComponent(customerFilter),
+          ),
+        );
       } catch (e) {
         setError((e as Error).message);
         setData({});
@@ -278,7 +318,17 @@ export default function Admin() {
             : field.type === "number"
               ? Number(values.get(field.key))
               : String(values.get(field.key) || "");
-      if (tab === "variants" && !values.get("regular_price")) body.regular_price = null;
+      if (tab === "variants" && !values.get("regular_price"))
+        body.regular_price = null;
+      if (tab === "variants" && !values.get("swatch_hex"))
+        body.swatch_hex = null;
+      if (tab === "products") {
+        body.measurements = edit?.measurements || [];
+        body.related_slugs = String(body.related_slugs || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
       if (tab === "categories" && !body.parent_id) body.parent_id = null;
       if (tab === "promotions") {
         for (const k of ["eligible_products", "eligible_categories"])
@@ -350,11 +400,51 @@ export default function Admin() {
               Search all records
               <input
                 value={search}
-                onChange={(e) => {setSearch(e.target.value);setPage(1);}}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Name, order, status, email or SKU"
               />
             </label>
-            {tab === "orders" && <><label>Order status<select value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">All statuses</option>{["Pending payment","Confirmed","Processing","Packed","Shipped","Delivered","Cancellation Requested","Cancelled"].map(status=><option key={status}>{status}</option>)}</select></label><label>Customer ID<input value={customerFilter} onChange={e=>{setCustomerFilter(e.target.value);setPage(1);}}/></label></>}
+            {tab === "orders" && (
+              <>
+                <label>
+                  Order status
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value);
+                      setPage(1);
+                    }}
+                  >
+                    <option value="">All statuses</option>
+                    {[
+                      "Pending payment",
+                      "Confirmed",
+                      "Processing",
+                      "Packed",
+                      "Shipped",
+                      "Delivered",
+                      "Cancellation Requested",
+                      "Cancelled",
+                    ].map((status) => (
+                      <option key={status}>{status}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Customer ID
+                  <input
+                    value={customerFilter}
+                    onChange={(e) => {
+                      setCustomerFilter(e.target.value);
+                      setPage(1);
+                    }}
+                  />
+                </label>
+              </>
+            )}
             <Button
               variant="outline"
               disabled={page === 1}
@@ -362,12 +452,13 @@ export default function Admin() {
             >
               Previous page
             </Button>
-            <span>Page {page} of {String(data.pages || 1)} ? {String(data.total || 0)} records</span>
+            <span>
+              Page {page} of {String(data.pages || 1)} ?{" "}
+              {String(data.total || 0)} records
+            </span>
             <Button
               variant="outline"
-              disabled={
-                page >= Number(data.pages || 0)
-              }
+              disabled={page >= Number(data.pages || 0)}
               onClick={() => setPage(page + 1)}
             >
               Next page
@@ -608,6 +699,12 @@ export default function Admin() {
           </form>
         )}
         {tab === "products" && (
+          <MeasurementEditor
+            products={rows as unknown as Product[]}
+            onDone={() => void load()}
+          />
+        )}
+        {tab === "products" && (
           <MediaManager
             products={rows as unknown as Product[]}
             onDone={() => void load()}
@@ -680,7 +777,7 @@ function StaffOrder({
                 "ship",
                 "deliver",
                 "cancel",
-                      "reject_cancel",
+                "reject_cancel",
                 "rto",
                 "rto_receive",
                 "cod_collect",
@@ -750,6 +847,7 @@ function MediaUpload({
 }) {
   const { api } = useStore();
   const [message, setMessage] = useState("");
+  const [productId, setProductId] = useState(products[0]?.id || "");
   return (
     <form
       className="form admin-form"
@@ -779,6 +877,7 @@ function MediaUpload({
           await api("/admin/media/confirm", {
             product_id: f.get("product"),
             object_key: r.object_key,
+            colour: f.get("colour") || null,
             alt: f.get("alt"),
           });
           setMessage("Image uploaded.");
@@ -795,11 +894,30 @@ function MediaUpload({
       </p>
       <label>
         Product
-        <select name="product">
+        <select
+          name="product"
+          value={productId}
+          onChange={(e) => setProductId(e.target.value)}
+        >
           {products.map((p) => (
             <option value={p.id} key={p.id}>
               {p.name}
             </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Image colour
+        <select key={productId} name="colour">
+          <option value="">Universal ? all colours</option>
+          {[
+            ...new Set(
+              products
+                .find((p) => p.id === productId)
+                ?.variants.map((v) => v.colour) || [],
+            ),
+          ].map((c) => (
+            <option key={c}>{c}</option>
           ))}
         </select>
       </label>

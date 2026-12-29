@@ -490,7 +490,7 @@ def test_fresh_alembic_migration(monkeypatch):
         with engine.connect() as c:
             assert (
                 c.execute(text("select version_num from alembic_version")).scalar_one()
-                == "uyaras_0004"
+                == "uyaras_0005"
             )
             assert (
                 c.execute(

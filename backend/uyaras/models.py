@@ -78,6 +78,10 @@ class Product(Base):
     status: Mapped[str] = mapped_column(String(20), default="draft")
     care: Mapped[str] = mapped_column(Text, default="")
     fabric: Mapped[str] = mapped_column(Text, default="")
+    fit: Mapped[str] = mapped_column(String(20), default="")
+    measurements: Mapped[list] = mapped_column(JSON, default=list)
+    model_reference: Mapped[str] = mapped_column(String(200), default="")
+    related_slugs: Mapped[list] = mapped_column(JSON, default=list)
     cod_allowed: Mapped[bool] = mapped_column(Boolean, default=True)
     size_guide: Mapped[str] = mapped_column(Text, default="")
     seo_title: Mapped[str] = mapped_column(String(160), default="")
@@ -103,6 +107,7 @@ class Variant(Base):
     colour: Mapped[str] = mapped_column(String(50))
     price: Mapped[int] = mapped_column(Integer)
     regular_price: Mapped[int | None] = mapped_column(Integer)
+    swatch_hex: Mapped[str | None] = mapped_column(String(7))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     __table_args__ = (
         UniqueConstraint("product_id", "size", "colour"),
@@ -113,6 +118,7 @@ class Variant(Base):
 
 class Media(Base):
     __tablename__ = "media"
+    colour: Mapped[str | None] = mapped_column(String(50))
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
     product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
     url: Mapped[str] = mapped_column(Text)

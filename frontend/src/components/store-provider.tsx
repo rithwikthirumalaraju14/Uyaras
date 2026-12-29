@@ -30,18 +30,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!pending.current) {
       pending.current = fetch("/api/v1/session")
         .then(async (r) => {
-          if (!r.ok) throw new Error("Unable to start your session. Please try again.");
+          if (!r.ok)
+            throw new Error("Unable to start your session. Please try again.");
           const session = (await r.json()) as Auth;
           sessionRef.current = session;
           setAuth(session);
           setReady(true);
           return session;
         })
-        .finally(() => { pending.current = null; });
+        .finally(() => {
+          pending.current = null;
+        });
     }
     return pending.current;
   }, []);
-  const refresh = useCallback(async () => { await initialize(); }, [initialize]);
+  const refresh = useCallback(async () => {
+    await initialize();
+  }, [initialize]);
   useEffect(() => {
     void initialize().catch(() => setReady(true));
   }, [initialize]);
@@ -52,7 +57,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       method?: string,
       headers?: Record<string, string>,
     ): Promise<T> => {
-      const session = sessionRef.current || await initialize();
+      const session = sessionRef.current || (await initialize());
       const r = await fetch("/api/v1" + path, {
         method: method || (body === undefined ? "GET" : "POST"),
         headers: {
@@ -73,6 +78,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         sessionRef.current = data as Auth;
         setAuth(data as Auth);
       }
+      if (path === "/checkout/orders" && method !== "GET")
+        window.dispatchEvent(new Event("uyaras-cart-changed"));
       return data as T;
     },
     [initialize],

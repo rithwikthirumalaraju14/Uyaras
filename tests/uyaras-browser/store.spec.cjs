@@ -38,6 +38,7 @@ test('guest bag merges after registration; prepaid failure, retry and capture',a
  await page.getByLabel('Password',{exact:true}).fill('test-customer-password');
  await page.getByRole('button',{name:'Create account',exact:true}).last().click();
  await expect(page.getByRole('heading',{name:'Hello, Browser shopper.'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Shopping bag, 1 items',exact:true})).toBeVisible();
  await page.getByRole('link',{name:'Continue checkout'}).click();
  await expect(page).toHaveURL(/\/checkout$/);
  await expect(page.getByRole('heading',{name:'Checkout.',exact:true})).toBeVisible();
@@ -49,6 +50,7 @@ test('guest bag merges after registration; prepaid failure, retry and capture',a
  await page.getByRole('button',{name:'Review order total'}).click();
  await page.getByRole('button',{name:'Place test order'}).click();
  await expect(page.getByRole('heading',{name:'Pending payment',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Shopping bag, 0 items',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Simulate failure'}).click();
  await expect(page.getByRole('heading',{name:'Payment failed',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Retry test payment'}).click();
@@ -100,4 +102,58 @@ test('staff studio catalog, configuration and audit',async({page})=>{
  await expect(page.getByRole('cell',{name:'settings_saved',exact:true}).first()).toBeVisible();
  await page.goto('/');
  await expect(page.getByRole('heading',{name:'Blue, made for everyday.'})).toBeVisible();
+});
+
+test('bag drawer increments, sets quantities and clears stale estimates',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/products/everyday-crew');
+ await page.getByRole('button',{name:'M',exact:true}).click();
+ await page.getByRole('button',{name:'Add to bag',exact:true}).click();
+ const drawer=page.getByRole('dialog',{name:'Your bag',exact:true});
+ await expect(drawer).toBeVisible();
+ await drawer.getByLabel('Delivery PIN',{exact:true}).fill('520001');
+ await drawer.getByRole('button',{name:'Estimate total'}).click();
+ await expect(drawer.getByRole('progressbar')).toBeVisible();
+ expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze()).violations).toEqual([]);
+ await drawer.getByRole('button',{name:/Increase quantity/}).click();
+ await expect(drawer.getByLabel(/Quantity of/)).toHaveText('2');
+ await expect(drawer.getByRole('progressbar')).toHaveCount(0);
+ await drawer.getByRole('button',{name:/Decrease quantity/}).click();
+ await expect(drawer.getByLabel(/Quantity of/)).toHaveText('1');
+ await page.keyboard.press('Escape');await expect(drawer).toHaveCount(0);
+ await page.getByRole('button',{name:'✓ Added — add another',exact:true}).click();
+ await expect(drawer.getByLabel(/Quantity of/)).toHaveText('2');
+ await drawer.getByRole('link',{name:'View full bag'}).click();
+ await expect(page).toHaveURL(/\/cart$/);await expect(page.getByLabel(/Quantity of/)).toHaveText('2');
+});
+
+test('mobile filters, size sheet, remembered PIN and bounded recent lookup',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await page.emulateMedia({reducedMotion:'reduce'});
+ await page.goto('/products');await page.getByRole('button',{name:'Filters & sort',exact:true}).click();
+ let dialog=page.getByRole('dialog');await dialog.getByRole('combobox',{name:'Category',exact:true}).selectOption({label:'Women'});
+ await dialog.getByRole('button',{name:'Apply filters'}).click();await expect(page).toHaveURL(/category=women/);
+ await expect(page.getByRole('link',{name:'Remove category filter women'})).toBeVisible();
+ await page.goto('/products/everyday-crew');
+ await page.getByRole('button',{name:'Size & fit guide',exact:true}).click();dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();
+ await expect(dialog.getByRole('cell',{name:'100.0',exact:true}).first()).toBeVisible();
+ await dialog.getByRole('button',{name:'in',exact:true}).click();await expect(dialog.getByRole('cell',{name:'39.4',exact:true}).first()).toBeVisible();
+ await expect(page.locator('.mobile-purchase-bar')).toHaveCount(0);
+ await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'Size & fit guide',exact:true})).toBeFocused();
+ await page.getByLabel('Check delivery PIN').fill('520001');await page.getByRole('button',{name:'Check',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Test coverage for 520001'})).toBeVisible();
+ const lookups=[];page.on('request',r=>{if(r.url().includes('/api/v1/products?slugs='))lookups.push(r.url());});
+ await page.goto('/products/boxy-pocket-tee');await expect(page.getByText(/Test coverage for 520001/)).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Recently viewed',exact:true})).toBeVisible();expect(lookups.length).toBe(1);
+ await page.getByRole('heading',{name:'Recently viewed',exact:true}).scrollIntoViewIfNeeded();await expect(page.locator('.mobile-purchase-bar')).toBeVisible();
+ await page.getByRole('button',{name:/Shopping bag,/}).click();await expect(page.locator('.mobile-purchase-bar')).toHaveCount(0);
+});
+
+test('rapid add is single-flight and logout clears private bag',async({page})=>{
+ await page.goto('/products/everyday-crew');await page.getByRole('button',{name:'M',exact:true}).click();
+ let additions=0;await page.route('**/api/v1/cart/items',async route=>{if(route.request().method()==='POST'){additions++;await new Promise(resolve=>setTimeout(resolve,150));}await route.continue();});
+ const add=page.getByRole('button',{name:'Add to bag',exact:true});await expect(add).toBeEnabled();await add.evaluate(button=>{button.click();button.click();});
+ await expect(page.getByRole('dialog').getByLabel(/Quantity of/)).toHaveText('1');expect(additions).toBe(1);
+ await page.goto('/account');await page.getByRole('button',{name:'Create account',exact:true}).click();
+ await page.getByLabel('Your name',{exact:true}).fill('Cart transition');await page.getByLabel('Email',{exact:true}).fill(`cart-${Date.now()}@example.test`);await page.getByLabel('Password',{exact:true}).fill('test-customer-password');await page.getByRole('button',{name:'Create account',exact:true}).last().click();
+ await expect(page.getByRole('heading',{name:'Hello, Cart transition.'})).toBeVisible();await expect(page.getByRole('button',{name:'Shopping bag, 1 items',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.getByRole('button',{name:'Shopping bag, 0 items',exact:true})).toBeVisible();
 });

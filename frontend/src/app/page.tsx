@@ -1,14 +1,22 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, Wind, Layers, Heart } from "lucide-react";
-import { serverApi } from "@/lib/server-api";
+import { serverApi, serverAll } from "@/lib/server-api";
 import { Product, Storefront } from "@/lib/types";
 import { ProductCard } from "@/components/product-card";
 export default async function Home() {
-  const [catalog, store] = await Promise.all([
-    serverApi<{ items: Product[] }>("/products"),
-    serverApi<Storefront>("/storefront"),
-  ]);
+  const store = await serverApi<Storefront>("/storefront");
+  const catalog = await serverApi<{ items: Product[] }>(
+    "/products" +
+      (store.featured_collection
+        ? "?collection=" + encodeURIComponent(store.featured_collection)
+        : ""),
+  );
+  const categories = await serverAll<{
+    id: string;
+    name: string;
+    slug: string;
+  }>("/categories");
   return (
     <>
       <section className="hero">
@@ -34,6 +42,42 @@ export default async function Home() {
           <span className="edition">01 / THE QUIET COLLECTION</span>
         </div>
       </section>
+      {store.show_category_tiles && (
+        <section
+          className="category-edit section"
+          aria-label="Shop by category"
+        >
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">START WITH YOUR EVERYDAY</p>
+              <h2>Find your fit.</h2>
+            </div>
+          </div>
+          <div className="category-tiles">
+            {categories.map((c) => {
+              const image = catalog.items.find((p) => p.category_id === c.id)
+                ?.images[0];
+              return (
+                <Link
+                  href={"/products?category=" + encodeURIComponent(c.slug)}
+                  key={c.id}
+                >
+                  {image && (
+                    <Image
+                      src={image.url}
+                      alt=""
+                      width={240}
+                      height={300}
+                      sizes="(max-width:700px) 42vw, 180px"
+                    />
+                  )}
+                  <span>{c.name} ↗</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
       <div className="marquee">
         SLOW MORNINGS <span>✳</span> EASY LAYERS <span>✳</span> EVERYDAY YOU{" "}
         <span>✳</span> A LITTLE BLUE <span>✳</span> UYARAS
@@ -54,32 +98,31 @@ export default async function Home() {
           ))}
         </div>
       </section>
-      <section className="editorial">
-        <div>
-          <p className="eyebrow">LESS NOISE. MORE YOU.</p>
-          <h2>
-            Some things just
-            <br />
-            <em>feel like you.</em>
-          </h2>
-          <p>
-            A favourite tee. A familiar song. The colour of a clear evening.
-            Uyaras is our little space for the things that make everyday feel
-            good.
-          </p>
-          <Link href="/products?collection=everyday">
-            Meet the everyday edit ↗
-          </Link>
-        </div>
-        <Image
-          src="/art/W01-ink.webp"
-          alt="Ink blue women's boxy pocket T-shirt, sample design"
-          width={800}
-          height={800}
-          loading="lazy"
-          sizes="(max-width: 700px) 50vw, 25vw"
-        />
-      </section>
+      {store.show_editorial && (
+        <section className="editorial">
+          <div>
+            <p className="eyebrow">LESS NOISE. MORE YOU.</p>
+            <h2>{store.editorial_title}</h2>
+            <p>{store.editorial_text}</p>
+            <Link
+              href={
+                "/products?collection=" +
+                encodeURIComponent(store.editorial_collection)
+              }
+            >
+              Meet the everyday edit ↗
+            </Link>
+          </div>
+          <Image
+            src="/art/W01-ink.webp"
+            alt="Ink blue women's boxy pocket T-shirt, sample design"
+            width={800}
+            height={800}
+            loading="lazy"
+            sizes="(max-width: 700px) 50vw, 25vw"
+          />
+        </section>
+      )}
       <section className="values">
         <div>
           <Wind />
